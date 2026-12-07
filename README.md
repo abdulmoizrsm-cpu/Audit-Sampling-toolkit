@@ -21,7 +21,7 @@ Two ways to use it:
 ## Web app
 
 Open `docs/index.html` in a browser, or the hosted copy on GitHub Pages:
-`https://<your-username>.github.io/audit-sampling-toolkit/`
+`https://abdulmoizrsm-cpu.github.io/audit-sampling-toolkit/`
 
 1. Upload your ledger (or try the sample ledger) and pick the ID and amount columns.
 2. Plan the MUS sample size, then select.
@@ -31,7 +31,7 @@ Open `docs/index.html` in a browser, or the hosted copy on GitHub Pages:
 ## Python package
 
 ```bash
-pip install git+https://github.com/<your-username>/audit-sampling-toolkit
+pip install git+https://github.com/abdulmoizrsm-cpu/audit-sampling-toolkit
 ```
 
 Plan a sample size:
