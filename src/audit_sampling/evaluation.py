@@ -26,8 +26,12 @@ from .planning import upper_limit_factor
 
 
 def evaluate_mus(items, sampling_interval: float, confidence: float = 95,
-                 tolerable: float = None) -> dict:
-    """items: iterable of (item_id, book_value, audited_value)."""
+                 tolerable: float = None, key_item_overstatement: float = 0.0) -> dict:
+    """items: iterable of (item_id, book_value, audited_value).
+
+    key_item_overstatement: actual overstatement found in key items tested
+    100%. It is added to the upper misstatement limit before the conclusion.
+    """
     if sampling_interval <= 0:
         raise ValueError("sampling interval must be positive")
 
@@ -75,7 +79,8 @@ def evaluate_mus(items, sampling_interval: float, confidence: float = 95,
         prev = ul
 
     projected_over = sum(t * sampling_interval for t in over_taints) + top_over
-    uml = basic_precision + allowance_total + top_over
+    uml_sample = basic_precision + allowance_total + top_over
+    uml = uml_sample + key_item_overstatement
 
     result = {
         "confidence": confidence,
@@ -85,6 +90,8 @@ def evaluate_mus(items, sampling_interval: float, confidence: float = 95,
         "projected_overstatement": projected_over,
         "incremental_allowance": allowance_total - sum(t * sampling_interval for t in over_taints),
         "top_stratum_overstatement": top_over,
+        "upper_misstatement_limit_sample": uml_sample,
+        "key_item_overstatement": key_item_overstatement,
         "upper_misstatement_limit": uml,
         "projected_understatement": sum(under_rows) + top_under,
         "items": rows,

@@ -72,9 +72,12 @@ td input{min-height:36px;padding:4px 8px;width:9.5em;text-align:right}
     </div>
     <div class="step">
       <h2><span>2</span>Plan the size (MUS)</h2>
-      <div class="row"><div><label for="conf">Confidence</label><select id="conf"><option>80</option><option>85</option><option>90</option><option selected>95</option><option>99</option></select></div>
+      <div class="row"><div><label for="conf">Confidence</label><select id="conf"><option>80</option><option>85</option><option>90</option><option selected>95</option><option>99</option><option value="firm">Firm factors</option></select></div>
       <div><label for="tm">Tolerable misstatement</label><input id="tm" inputmode="decimal" value="1,200,000"></div></div>
       <label for="em">Expected misstatement</label><input id="em" inputmode="decimal" value="100,000">
+      <div id="firm" hidden><div class="row"><div><label for="rf">Assurance factor</label><input id="rf" inputmode="decimal" value="3.00"></div>
+      <div><label for="ef">Expansion factor</label><input id="ef" inputmode="decimal" value="1.60"></div></div>
+      <p class="note muted">Enter your firm's own factors. They are kept in this browser only and are never uploaded or published.</p></div>
       <div class="plan" id="plan"></div>
     </div>
     <div class="step">
@@ -89,6 +92,14 @@ td input{min-height:36px;padding:4px 8px;width:9.5em;text-align:right}
       <div class="row" style="margin-top:12px"><button class="pri" id="go">Select sample</button><button id="reseed">New seed</button></div>
       <p class="note muted">Same file, settings and seed always give the same sample, here and in the Python package.</p>
     </div>
+    <div class="step">
+      <h2><span>4</span>Working paper header</h2>
+      <div class="row"><div><label for="h_client">Client</label><input id="h_client" autocomplete="off"></div><div><label for="h_period">Period end</label><input id="h_period" placeholder="30-Jun-2026" autocomplete="off"></div></div>
+      <div class="row"><div><label for="h_wpref">WP reference</label><input id="h_wpref" placeholder="C-410" autocomplete="off"></div><div><label for="h_by">Prepared by</label><input id="h_by" autocomplete="off"></div></div>
+      <label for="h_area">Audit area / account</label><input id="h_area" placeholder="Trade receivables" autocomplete="off">
+      <label for="h_assert">Assertion(s) tested</label><input id="h_assert" placeholder="Existence, accuracy" autocomplete="off">
+      <p class="note muted">Goes on the Cover sheet. Remembered in this browser. Reviewer sign-off is left for your reviewer.</p>
+    </div>
   </section>
 
   <section aria-label="Result" id="result">
@@ -96,7 +107,7 @@ td input{min-height:36px;padding:4px 8px;width:9.5em;text-align:right}
     <p class="note muted" id="demotag"></p>
     <div class="facts" id="facts"></div>
     <div class="fig"><svg id="strip" role="img" aria-label="Population value strip with selection points"></svg></div>
-    <div class="bar"><button class="pri" id="dl">Download working paper (.xlsx)</button><span class="err" id="dlmsg"></span></div>
+    <div class="bar"><button class="pri" id="dl">Download working paper (.xlsx)</button><span class="note muted">Cover, Sample, Key items, Evaluation and Method notes, with live Excel formulas</span><span class="err" id="dlmsg"></span></div>
     <div class="scroll"><table id="tbl"></table></div>
     <p class="note muted" id="tblnote"></p>
   </section>
@@ -112,7 +123,7 @@ td input{min-height:36px;padding:4px 8px;width:9.5em;text-align:right}
 </style>
 <section class="band eval" id="evalsec"><div class="wrap">
   <h2>Evaluate the results (MUS)</h2>
-  <p class="muted" style="max-width:70ch">Enter audited values in the table above, or upload the working paper after filling its yellow column. The upper misstatement limit is compared with tolerable misstatement at the confidence you chose.</p>
+  <p class="muted" style="max-width:70ch">Enter audited values in the table above, or upload the working paper after filling its yellow cells; key items in the file are included. The upper misstatement limit is compared with tolerable misstatement at the confidence you chose.</p>
   <div class="row" style="max-width:640px"><div><label for="wp">Completed working paper</label><input type="file" id="wp" accept=".xlsx"></div><button class="pri" id="ev" style="flex:0 0 auto">Evaluate</button></div>
   <p class="err" id="everr"></p>
   <div class="eg" id="evout" hidden>
@@ -134,12 +145,13 @@ const EF={80:1.30,85:1.40,90:1.50,95:1.60,99:1.90};
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
 function poissonCdf(k,l){let term=Math.exp(-l),tot=term;for(let i=1;i<=k;i++){term*=l/i;tot+=term;}return tot;}
 function ulFactor(k,conf){const target=1-conf/100;let lo=0,hi=k+60;for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(poissonCdf(k,mid)>target)lo=mid;else hi=mid;}return(lo+hi)/2;}
-function musSize(bv,tm,em,conf){
-  if(!(conf in EF))throw Error('Choose a confidence level of 80, 85, 90, 95 or 99.');
+function musSize(bv,tm,em,conf,rfIn,efIn){
+  if(rfIn!=null){if(!(rfIn>0))throw Error('Enter an assurance factor above zero.');conf=(1-Math.exp(-rfIn))*100;if(em>0&&!(efIn>0))throw Error('Enter an expansion factor.');}
+  else if(!(conf in EF))throw Error('Choose a confidence level of 80, 85, 90, 95 or 99.');
   if(!(bv>0))throw Error('Book value must be positive.');if(!(tm>0))throw Error('Enter a tolerable misstatement above zero.');if(em<0)throw Error('Expected misstatement cannot be negative.');
-  const rf=ulFactor(0,conf),ef=EF[conf],head=tm-em*ef;
+  const rf=rfIn!=null?rfIn:ulFactor(0,conf),ef=efIn>0?efIn:(EF[conf]||1),head=tm-em*ef;
   if(head<=0)throw Error('Expected misstatement is too high for this tolerable misstatement: sampling cannot give the assurance. Consider 100% testing.');
-  const n=Math.ceil(bv*rf/head);return{n,interval:bv/n,rf,ef};}
+  const n=Math.ceil(bv*rf/head);return{n,interval:bv/n,rf,ef,conf};}
 function randomPositions(N,n,seed){if(n>N)throw Error(`Sample size ${n} is larger than the population (${N}).`);const r=mulberry32(seed),idx=[...Array(N).keys()];
   for(let i=0;i<n;i++){const j=i+Math.floor(r()*(N-i));[idx[i],idx[j]]=[idx[j],idx[i]];}return idx.slice(0,n).sort((a,b)=>a-b);}
 function systematicPositions(N,n,seed){if(n>N)throw Error(`Sample size ${n} is larger than the population (${N}).`);const r=mulberry32(seed),k=N/n,s=r()*k;
@@ -152,15 +164,249 @@ function musSelect(values,n,seed){
     while(ip<n&&p<cum){if(first===null)first=p;h++;ip++;p=start+ip*J;}
     if(h){positions.push(pos);hits.push(h);points.push(first);starts.push(lo);}});
   return{bookValue:bv,interval:J,start,positions,hits,points,starts};}
-function evaluateMus(items,J,conf,tol){
+function evaluateMus(items,J,conf,tol,keyOver=0){
   let topOver=0,topUnder=0;const taints=[],under=[];
   for(const it of items){const d=it.book-it.audited;
     if(it.book>=J){if(d>0)topOver+=d;else if(d<0)topUnder-=d;}
     else{const t=it.book?d/it.book:0;if(d>0)taints.push(t);else if(d<0)under.push(-t*J);}}
   taints.sort((a,b)=>b-a);const ul0=ulFactor(0,conf),bp=ul0*J;let prev=ul0,tot=0;const steps=[];
   taints.forEach((t,i)=>{const ul=ulFactor(i+1,conf),pm=t*J,c=pm*(ul-prev);steps.push({rank:i+1,t,pm,ul,inc:ul-prev,c});tot+=c;prev=ul;});
-  const pmSum=taints.reduce((a,t)=>a+t*J,0),uml=bp+tot+topOver;
-  return{errors:taints.length,basicPrecision:bp,projectedOver:pmSum+topOver,incremental:tot-pmSum,topOver,uml,projectedUnder:under.reduce((a,b)=>a+b,0)+topUnder,steps,tolerable:tol,accept:tol==null?null:uml<=tol};}
+  const pmSum=taints.reduce((a,t)=>a+t*J,0),umlSample=bp+tot+topOver,uml=umlSample+keyOver;
+  return{errors:taints.length,basicPrecision:bp,projectedOver:pmSum+topOver,incremental:tot-pmSum,topOver,umlSample,keyOver,uml,projectedUnder:under.reduce((a,b)=>a+b,0)+topUnder,steps,tolerable:tol,accept:tol==null?null:uml<=tol};}
+</script>
+<script id="xlsxw">
+// Minimal styled .xlsx writer: inline strings, formulas, styles, merges,
+// list validation, frozen panes, print setup. No external library.
+const XW=(()=>{
+const x=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const col=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
+const FONTS=['<font><sz val="10"/><name val="Arial"/></font>','<font><b/><sz val="10"/><name val="Arial"/></font>',
+ '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>','<font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Arial"/></font>',
+ '<font><i/><sz val="9"/><color rgb="FF595959"/><name val="Arial"/></font>','<font><b/><sz val="11"/><name val="Arial"/></font>'];
+const fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
+const FILLS=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>',fill('1F3864'),fill('FFF2CC'),fill('F2F2F2'),fill('DDEBF7')];
+const side=(t,s)=>s?`<${t} style="${s}"><color rgb="FFBFBFBF"/></${t}>`:`<${t}/>`;
+const BORDERS=['<border><left/><right/><top/><bottom/><diagonal/></border>',
+ `<border>${side('left','thin')}${side('right','thin')}${side('top','thin')}${side('bottom','thin')}<diagonal/></border>`,
+ `<border><left/><right/>${side('top','thin')}<bottom style="double"><color rgb="FF000000"/></bottom><diagonal/></border>`];
+const FMTS={164:'#,##0.00;(#,##0.00);"-"',165:'0.00%',166:'0.00',167:'#,##0'};
+// name: [font, fill, border, numFmt, align]
+const ST={d:[0,0,0,0],title:[3,0,0,0],note:[4,0,0,0,'wl'],label:[1,0,0,0,'v'],sec:[2,2,0,0,'v'],hdr:[2,2,1,0,'wc'],
+ t:[0,0,1,0,'v'],tw:[0,0,1,0,'wl'],g:[0,0,1,0],n:[0,0,1,164],i:[0,0,1,167],p:[0,0,1,165],f:[0,0,1,166],
+ ti:[0,3,1,0,'v'],ni:[0,3,1,164],tc:[0,4,1,0,'wl'],nc:[0,4,1,164],pc:[0,4,1,165],fc:[0,4,1,166],ic:[0,4,1,167],
+ tl:[1,0,2,0],tn:[1,0,2,164],box:[0,3,1,0,'wt'],big:[5,5,1,0,'wl'],bign:[5,5,1,164]};
+const NAMES=Object.keys(ST);
+const AL={wl:'<alignment wrapText="1" vertical="center"/>',wc:'<alignment horizontal="center" vertical="center" wrapText="1"/>',
+ wt:'<alignment wrapText="1" vertical="top"/>',v:'<alignment vertical="center"/>'};
+function stylesXml(){
+ const xf=NAMES.map(k=>{const[fo,fi,bo,nf,al]=ST[k];return`<xf numFmtId="${nf}" fontId="${fo}" fillId="${fi}" borderId="${bo}" xfId="0"${nf?' applyNumberFormat="1"':''}${fo?' applyFont="1"':''}${fi?' applyFill="1"':''}${bo?' applyBorder="1"':''}${al?' applyAlignment="1">'+AL[al]+'</xf>':'/>'}`;});
+ return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`+
+ `<numFmts count="${Object.keys(FMTS).length}">${Object.entries(FMTS).map(([k,v])=>`<numFmt numFmtId="${k}" formatCode="${x(v)}"/>`).join('')}</numFmts>`+
+ `<fonts count="${FONTS.length}">${FONTS.join('')}</fonts><fills count="${FILLS.length}">${FILLS.join('')}</fills><borders count="${BORDERS.length}">${BORDERS.join('')}</borders>`+
+ `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xf.length}">${xf.join('')}</cellXfs>`+
+ `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;}
+const sid=s=>{const i=NAMES.indexOf(s||'d');if(i<0)throw Error('style '+s);return i;};
+function cellXml(ref,c){const s=` s="${sid(c.s)}"`;
+ if(c.f!=null)return`<c r="${ref}"${s}${c.str?' t="str"':''}><f>${x(c.f)}</f></c>`;
+ if(typeof c.v==='number'&&isFinite(c.v))return`<c r="${ref}"${s}><v>${c.v}</v></c>`;
+ if(c.v==null||c.v==='')return`<c r="${ref}"${s}/>`;
+ return`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c.v)}</t></is></c>`;}
+function sheetXml(sh){
+ const rows=Object.keys(sh.rows).map(Number).sort((a,b)=>a-b);
+ const data=rows.map(r=>{const cs=Object.keys(sh.rows[r]).map(Number).sort((a,b)=>a-b);const h=sh.heights&&sh.heights[r];
+  return`<row r="${r}"${h?` ht="${h}" customHeight="1"`:''}>${cs.map(c=>cellXml(col(c)+r,sh.rows[r][c])).join('')}</row>`;}).join('');
+ let pane='';if(sh.freeze){const[xs,ys]=sh.freeze;pane=`<pane${xs?` xSplit="${xs}"`:''} ySplit="${ys}" topLeftCell="${col(xs)}${ys+1}" activePane="${xs?'bottomRight':'bottomLeft'}" state="frozen"/>`;}
+ const p=sh.print||{};
+ return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`+
+ `<sheetPr>${sh.tab?`<tabColor rgb="FF${sh.tab}"/>`:''}<pageSetUpPr fitToPage="1"/></sheetPr>`+
+ `<sheetViews><sheetView showGridLines="0" workbookViewId="0"${sh.first?' tabSelected="1"':''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>`+
+ (sh.cols&&sh.cols.length?`<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'')+
+ `<sheetData>${data}</sheetData>`+
+ (sh.merges&&sh.merges.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'')+
+ (sh.lists&&sh.lists.length?`<dataValidations count="${sh.lists.length}">${sh.lists.map(d=>`<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${d.ref}"><formula1>"${x(d.items.join(','))}"</formula1></dataValidation>`).join('')}</dataValidations>`:'')+
+ `<pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>`+
+ `<pageSetup paperSize="9" orientation="${p.landscape?'landscape':'portrait'}" fitToWidth="1" fitToHeight="0"/>`+
+ (sh.footer?`<headerFooter><oddFooter>${x(sh.footer)}</oddFooter></headerFooter>`:'')+`</worksheet>`;}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;};
+function zip(files){const enc=new TextEncoder(),parts=[],central=[];let off=0;
+ for(const[name,text]of files){const nb=enc.encode(name),d=enc.encode(text),c=crc32(d),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);
+  h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(h.buffer),nb,d);
+  const cd=new DataView(new ArrayBuffer(46));cd.setUint32(0,0x02014b50,true);cd.setUint16(4,20,true);cd.setUint16(6,20,true);cd.setUint16(8,0x0800,true);
+  cd.setUint16(14,0x21,true);cd.setUint32(16,c,true);cd.setUint32(20,d.length,true);cd.setUint32(24,d.length,true);cd.setUint16(28,nb.length,true);cd.setUint32(42,off,true);
+  central.push(new Uint8Array(cd.buffer),nb);off+=30+nb.length+d.length;}
+ const csize=central.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csize,true);e.setUint32(16,off,true);
+ const all=[...parts,...central,new Uint8Array(e.buffer)],out=new Uint8Array(all.reduce((a,b)=>a+b.length,0));let p=0;for(const a of all){out.set(a,p);p+=a.length;}return out;}
+function book(sheets){
+ const ns='http://schemas.openxmlformats.org/',rel=ns+'officeDocument/2006/relationships';
+ const files=[['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+  ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${rel}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets>`+
+   (sheets.some(s=>s.titleRows)?`<definedNames>${sheets.map((s,i)=>s.titleRows?`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${x(s.name)}'!$${s.titleRows}:$${s.titleRows}</definedName>`:'').join('')}</definedNames>`:'')+
+   `<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+  ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${rel}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/styles.xml',stylesXml()],...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml({...s,first:i===0})])];
+ return zip(files);}
+// Small sheet helper: set(r,c,value|{f},style); c is 0-based column, r 1-based row.
+function sheet(name){const sh={name,rows:{},merges:[],lists:[],cols:[],heights:{}};
+ sh.set=(r,c,v,s)=>{(sh.rows[r]=sh.rows[r]||{})[c]=(v&&typeof v==='object')?{...v,s}:{v,s};return sh;};
+ sh.merge=(r1,c1,r2,c2,s)=>{sh.merges.push(`${col(c1)}${r1}:${col(c2)}${r2}`);if(s)for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)if(!(sh.rows[r]&&sh.rows[r][c]))sh.set(r,c,null,s);return sh;};
+ return sh;}
+return{book,sheet,col};
+})();
+</script>
+<script id="wp">
+// Audit sampling working paper layout. Same layout as src/audit_sampling/workpaper.py.
+function buildWorkpaper(m){
+ const C=XW.col,mus=m.method==='mus',meta=m.meta||{},S=[];
+ const fe=s=>String(s||'').replace(/&/g,'&&');
+ const footer=`&L&8${fe(meta.wpref)}&C&8Page &P of &N&R&8${fe(meta.client)}`;
+ const METHOD={mus:'Monetary unit sampling (MUS)',random:'Simple random selection',systematic:'Systematic selection'}[m.method];
+
+ // ---------- Cover ----------
+ const cv=XW.sheet('Cover');cv.cols=[42,20,16,16,3,16,22];cv.footer=footer;cv.print={};cv.tab='1F3864';
+ cv.set(1,0,'Audit sampling working paper','title');cv.merge(1,0,1,6);cv.heights[1]=24;
+ cv.set(2,0,'Yellow cells are completed by the audit team. Grey cells are calculated. Prepared with audit-sampling-toolkit.','note');cv.merge(2,0,2,6);
+ const head=[['Client',meta.client],['Period end',meta.period],['WP reference',meta.wpref],['Audit area / account',meta.area],
+  ['Assertion(s) tested',meta.assertion],['Objective',meta.objective||`To test ${meta.area||'the balance'} for material misstatement by examining a sample selected in accordance with ISA 530.`]];
+ head.forEach(([k,v],i)=>{const r=4+i,s=k==='Objective'?'tw':v?'t':'ti';cv.set(r,0,k,'label');cv.set(r,1,v||null,s);cv.merge(r,1,r,3,s);});
+ cv.heights[9]=42;
+ [['Prepared by',meta.preparedBy],['Date',meta.preparedOn],['Reviewed by',null],['Date',null]].forEach(([k,v],i)=>{cv.set(4+i,5,k,'label');cv.set(4+i,6,v||null,'ti');});
+ let r=11;const R={};
+ const sec=t=>{r++;cv.set(r,0,t,'sec');cv.merge(r,0,r,6,'sec');r++;};
+ const row=(k,v,s,key,note)=>{cv.set(r,0,k,'label');cv.set(r,1,v,s);if(key)R[key]=r;if(note){cv.set(r,2,note,'note');cv.merge(r,2,r,6);}r++;};
+ sec('Population');
+ row('Source file',m.source,'t');row('Item ID column',m.idCol,'t');row('Amount column',m.amountCol,'t');
+ row('Items in population',m.nPop,'i');row('Population value',m.popValue,'n','pv');
+ row('Balance per trial balance / ledger',null,'ni','tb','Enter the balance this population should agree to.');
+ row('Difference',{f:`IF(B${R.tb}="","",B${R.pv}-B${R.tb})`},'nc','diff','Investigate any difference before relying on the sample.');
+ sec('Sampling approach');
+ row('Method',METHOD,'t');
+ if(mus){row('Confidence level',m.conf,'p','conf');row('Assurance (reliability) factor',m.rf,'f','rf',m.factorNote||'Poisson factor for zero expected errors.');row('Expansion factor',m.ef,'f','ef');}
+ row('Tolerable misstatement',m.tm,'n','tm');if(mus)row('Expected misstatement',m.em||0,'n','em');
+ row('Key item threshold (tested 100%)',m.thr==null?'None':m.thr,m.thr==null?'t':'n');
+ row('Key items: number',m.key.length,'i','kn');row('Key items: value',m.keyValue,'n','kv');
+ row(mus?'Sampled population value (positive items)':'Sampled population value',m.sampledValue,'n','spv');
+ if(mus){row('Sampling interval',m.interval,'n','J');row('Random start',m.start,'n');row('Selection points',m.points,'i');}
+ else row('Sample size',m.points,'i');
+ row('Items selected',m.sample.length,'i');row('Seed (re-performs the selection)',m.seed,'g');
+ if(mus&&m.excluded.length)row('Zero / negative items (Excluded sheet)',m.excluded.length,'i',null,'Not selectable by MUS: test them separately.');
+ sec('Results (calculated on the Evaluation sheet)');
+ row('Items still to test',{f:'Evaluation!B8'},'ic');
+ row('Exceptions noted (sample and key items)',{f:'Evaluation!B9'},'ic');
+ row(mus?'Upper misstatement limit, incl. key items':'Projected misstatement, incl. key items',{f:mus?'Evaluation!B20':'Evaluation!B18'},'nc');
+ row('Tolerable misstatement',{f:`B${R.tm}`},'nc');
+ cv.set(r,0,'Result','label');cv.set(r,1,{f:'Evaluation!B22',str:true},'big');cv.merge(r,1,r,6,'big');cv.heights[r]=32;r++;
+ sec("Auditor's conclusion");
+ cv.set(r,0,'Record the nature and cause of any exceptions, the projected misstatement and your overall conclusion (ISA 530.12-15).','note');cv.merge(r,0,r,6);r++;
+ cv.set(r,0,null,'box');cv.merge(r,0,r+4,6,'box');r+=5;
+ S.push(cv);
+
+ // ---------- Sample / Key items ----------
+ const testSheet=(name,items,withMus)=>{
+  const sh=XW.sheet(name);sh.footer=footer;sh.print={landscape:true};sh.titleRows=4;
+  const cols=[{h:'Sample no',w:8,k:'no',s:'i'},{h:'Item ID',w:16,k:'id',s:'t'},{h:'Book value',w:15,k:'book',s:'n'}];
+  if(withMus)cols.push({h:'Hits',w:6,k:'hits',s:'i'},{h:'Selection point',w:16,k:'point',s:'n'},{h:'Top stratum',w:9,k:'top',s:'t'});
+  cols.push({h:'Audited value',w:15,k:'audited',s:'ni'},{h:'Misstatement',w:15,fx:'mis',s:'nc'});
+  if(withMus)cols.push({h:'Tainting',w:10,fx:'taint',s:'pc'});
+  cols.push({h:'Exception?',w:11,s:'ti',dv:1},{h:'Evidence / reference',w:22,s:'ti'},{h:'Tested by',w:11,s:'ti'},{h:'Comments',w:30,s:'ti'});
+  const nFixed=cols.length;
+  m.cols.forEach(c=>cols.push({h:c,w:Math.min(40,Math.max(10,String(c).length+2)),raw:c}));
+  const L=Object.fromEntries(cols.map((c,i)=>[c.h,C(i)]));
+  sh.cols=cols.map(c=>c.w);sh.freeze=[2,4];
+  sh.set(1,0,name==='Sample'?`Sample selected: ${METHOD}`:'Key items: tested 100%','title');sh.merge(1,0,1,Math.min(nFixed,10)-1);sh.heights[1]=22;
+  sh.set(2,0,[meta.wpref&&`WP ${meta.wpref}`,meta.client,meta.period&&`Period end ${meta.period}`].filter(Boolean).join('  |  ')||'Complete the Cover sheet header.','note');sh.merge(2,0,2,Math.min(nFixed,10)-1);
+  sh.set(3,0,'Enter the audited value for every item. Misstatement = book value - audited value (positive = overstatement). Ledger data is shown to the right for reference.','note');sh.merge(3,0,3,Math.min(nFixed,10)-1);
+  cols.forEach((c,i)=>sh.set(4,i,c.h,'hdr'));sh.heights[4]=30;
+  const first=5,last=first+Math.max(items.length,1)-1;
+  items.forEach((it,j)=>{const rr=first+j;
+   cols.forEach((c,i)=>{
+    if(c.fx==='mis')sh.set(rr,i,{f:`IF(${L['Audited value']}${rr}="","",${L['Book value']}${rr}-${L['Audited value']}${rr})`},c.s);
+    else if(c.fx==='taint')sh.set(rr,i,{f:`IF(OR(${L['Misstatement']}${rr}="",${L['Top stratum']}${rr}="Yes",${L['Book value']}${rr}=0),"",${L['Misstatement']}${rr}/${L['Book value']}${rr})`},c.s);
+    else if(c.raw!=null){const v=it.row[c.raw];sh.set(rr,i,v==null?null:v,c.raw===m.amountCol&&typeof v==='number'?'n':typeof v==='number'?'g':'t');}
+    else if(c.k==='top')sh.set(rr,i,it.top?'Yes':'No',c.s);
+    else sh.set(rr,i,c.k?(it[c.k]??null):null,c.s);});});
+  const tr=last+1;sh.set(tr,1,'Total','tl');
+  cols.forEach((c,i)=>{if(i>1&&i<nFixed)sh.set(tr,i,['Book value','Audited value','Misstatement'].includes(c.h)?{f:`SUM(${C(i)}${first}:${C(i)}${last})`}:null,['Book value','Audited value','Misstatement'].includes(c.h)?'tn':'tl');});
+  sh.set(tr,0,null,'tl');
+  sh.lists.push({ref:`${L['Exception?']}${first}:${L['Exception?']}${last}`,items:['Yes','No']});
+  sh.range={first,last,L};return sh;};
+ const sm=testSheet('Sample',m.sample,mus);S.push(sm);
+ const ky=m.key.length?testSheet('Key items',m.key,false):null;if(ky)S.push(ky);
+
+ // ---------- Evaluation ----------
+ const ev=XW.sheet('Evaluation');ev.cols=[46,20,3,8,12,18,12,10,18];ev.footer=footer;ev.print={};
+ const{first:f,last:l,L}=sm.range,rg=h=>`Sample!$${L[h]}$${f}:$${L[h]}$${l}`;
+ const kr=h=>ky?`'Key items'!$${ky.range.L[h]}$${ky.range.first}:$${ky.range.L[h]}$${ky.range.last}`:null;
+ ev.set(1,0,mus?'Evaluation: monetary unit sampling':'Evaluation: projection of misstatement','title');ev.merge(1,0,1,8);ev.heights[1]=22;
+ ev.set(2,0,'Recalculates automatically as audited values are entered on the Sample and Key items sheets.','note');ev.merge(2,0,2,8);
+ const E=(rr,k,v,s)=>{ev.set(rr,0,k,'label');ev.set(rr,1,v,s);};
+ ev.set(4,0,'Inputs','sec');ev.merge(4,0,4,1,'sec');
+ if(mus){E(5,'Sampling interval',{f:`Cover!B${R.J}`},'nc');E(6,'Confidence level',{f:`Cover!B${R.conf}`},'pc');}
+ else{E(5,'Sampled population value',{f:`Cover!B${R.spv}`},'nc');E(6,'Book value of sample items',{f:`SUM(${rg('Book value')})`},'nc');}
+ E(7,'Tolerable misstatement',{f:`Cover!B${R.tm}`},'nc');
+ E(8,'Items still to test',{f:`COUNTBLANK(${rg('Audited value')})`+(ky?`+COUNTBLANK(${kr('Audited value')})`:'')},'ic');
+ E(9,'Exceptions noted (non-zero misstatements)',{f:`COUNTIF(${rg('Misstatement')},"<>0")-COUNTBLANK(${rg('Misstatement')})`+(ky?`+COUNTIF(${kr('Misstatement')},"<>0")-COUNTBLANK(${kr('Misstatement')})`:'')},'ic');
+ ev.set(11,0,'Results','sec');ev.merge(11,0,11,1,'sec');
+ const keyOver=ky?`SUMIF(${kr('Misstatement')},">0")`:'0',keyUnder=ky?`-SUMIF(${kr('Misstatement')},"<0")`:'0';
+ if(mus){
+  E(12,'Overstatement errors in sample (below interval)',{f:`COUNTIF(${rg('Tainting')},">0")`},'ic');
+  E(13,'Basic precision',{f:'GAMMAINV($B$6,1,1)*$B$5'},'nc');
+  E(14,'Projected misstatement (sample)',{f:`SUMIF(${rg('Tainting')},">0")*$B$5`},'nc');
+  E(15,'Incremental allowance for sampling risk',{f:'SUM($I$27:$I$2000)-B14'},'nc');
+  E(16,'Top stratum overstatement (actual)',{f:`SUMIFS(${rg('Misstatement')},${rg('Top stratum')},"Yes",${rg('Misstatement')},">0")`},'nc');
+  E(17,'Upper misstatement limit (sample)',{f:'B13+SUM($I$27:$I$2000)+B16'},'nc');
+  E(18,'Key items overstatement (actual)',{f:keyOver},'nc');
+  E(19,'Projected understatement (evaluate separately)',{f:`-SUMIF(${rg('Tainting')},"<0")*$B$5-SUMIFS(${rg('Misstatement')},${rg('Top stratum')},"Yes",${rg('Misstatement')},"<0")+${keyUnder}`},'nc');
+  ev.set(20,0,'Upper misstatement limit, incl. key items','tl');ev.set(20,1,{f:'B17+B18'},'tn');
+  ev.set(22,0,'Result','label');
+  ev.set(22,1,{f:'IF(B8>0,"Testing incomplete: "&B8&" item(s) still to test.",IF(B20<=B7,"Accept: the upper misstatement limit is within tolerable misstatement.","Do not accept: the upper misstatement limit exceeds tolerable misstatement. Extend testing, propose an adjustment or perform other procedures."))',str:true},'big');ev.merge(22,1,22,8,'big');ev.heights[22]=32;
+  ev.set(25,0,'Errors ranked by tainting (largest first)','sec');ev.merge(25,0,25,8,'sec');
+  ['Rank','Tainting','Projected misstatement','UL factor','Factor step','Adds to limit'].forEach((h,i)=>ev.set(26,3+i,h,'hdr'));ev.heights[26]=30;
+  ev.set(26,0,'Each error adds its projected misstatement times the step in the Poisson upper limit factor.','note');
+  const n=Math.max(m.sample.length,1);
+  for(let i=1;i<=n;i++){const rr=26+i;ev.set(rr,3,i,'i');
+   ev.set(rr,4,{f:`IF(D${rr}>$B$12,"",LARGE(${rg('Tainting')},D${rr}))`},'pc');
+   ev.set(rr,5,{f:`IF(E${rr}="","",E${rr}*$B$5)`},'nc');
+   ev.set(rr,6,{f:`IF(E${rr}="","",GAMMAINV($B$6,D${rr}+1,1))`},'fc');
+   ev.set(rr,7,{f:`IF(E${rr}="","",G${rr}-${i===1?'GAMMAINV($B$6,1,1)':`G${rr-1}`})`},'fc');
+   ev.set(rr,8,{f:`IF(E${rr}="","",F${rr}*H${rr})`},'nc');}
+ }else{
+  E(12,'Net misstatement in sample',{f:`SUM(${rg('Misstatement')})`},'nc');
+  E(13,'Misstatement rate (ratio)',{f:'IF(B6=0,0,B12/B6)'},'pc');
+  E(14,'Projected misstatement (ratio method)',{f:'B13*B5'},'nc');
+  E(15,'Key items misstatement (actual)',{f:ky?`SUM(${kr('Misstatement')})`:'0'},'nc');
+  ev.set(18,0,'Projected misstatement, incl. key items','tl');ev.set(18,1,{f:'B14+B15'},'tn');
+  ev.set(19,0,'Non-statistical projection: no sampling risk allowance is calculated. If the result is close to tolerable, extend testing (ISA 530.A23).','note');ev.merge(19,0,19,8);
+  ev.set(22,0,'Result','label');
+  ev.set(22,1,{f:'IF(B8>0,"Testing incomplete: "&B8&" item(s) still to test.",IF(ABS(B18)<=B7,"Accept: projected misstatement is within tolerable misstatement.","Do not accept: projected misstatement exceeds tolerable misstatement."))',str:true},'big');ev.merge(22,1,22,8,'big');ev.heights[22]=32;}
+ S.push(ev);
+
+ // ---------- Excluded ----------
+ if(m.excluded.length){const ex=XW.sheet('Excluded');ex.footer=footer;ex.print={landscape:true};ex.titleRows=3;
+  ex.set(1,0,'Zero and negative items: not selectable by MUS, test separately','title');ex.merge(1,0,1,Math.max(m.cols.length-1,3));
+  ex.cols=m.cols.map(c=>Math.min(40,Math.max(10,String(c).length+2)));
+  m.cols.forEach((c,i)=>ex.set(3,i,c,'hdr'));
+  m.excluded.forEach((it,j)=>m.cols.forEach((c,i)=>{const v=it.row[c];ex.set(4+j,i,v==null?null:v,c===m.amountCol?'n':typeof v==='number'?'g':'t');}));
+  S.push(ex);}
+
+ // ---------- Method notes ----------
+ const nt=XW.sheet('Method notes');nt.cols=[110];nt.footer=footer;
+ const notes=[['Method notes','title'],
+  ['Sample size (MUS): interval = (tolerable - expected x expansion factor) / assurance factor; sample size = sampled value / interval, rounded up.','t'],
+  ['Assurance factors are Poisson upper limits for zero errors (2.31 at 90%, 3.00 at 95%). A firm factor can be entered instead; the confidence level is then 1 - e^(-factor).','t'],
+  ['Expansion factors default to the AICPA Audit Sampling guide (1.30 at 80% to 1.90 at 99%) and can be replaced by firm values.','t'],
+  ['MUS selection: every interval-th currency unit from a random start. Items at or above the interval are always selected (top stratum) and their misstatement is taken as actual.','t'],
+  ['Evaluation: tainting = misstatement / book value. Upper misstatement limit = basic precision + projected misstatements ranked by tainting x step in the Poisson factor + top stratum and key item misstatements. Poisson factors use GAMMA.INV(confidence, errors + 1, 1).','t'],
+  ['Random and systematic samples are projected with the ratio method (misstatement / book value of sample x sampled population value). No statistical sampling risk allowance is calculated.','t'],
+  ['Reproducibility: the selection uses a seeded Mulberry32 generator. The same file, settings and seed re-perform the same selection in the web app and the Python package.','t'],
+  ['References: ISA 530 Audit Sampling; AICPA Audit Guide, Audit Sampling. This tool supports, and does not replace, professional judgement and your firm\'s methodology.','note']];
+ notes.forEach(([t,s],i)=>{nt.set(i+1,0,t,s);if(i)nt.heights[i+1]=30;});
+ S.push(nt);
+ return S;}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -172,6 +418,12 @@ const num=v=>{if(typeof v==='number')return v;if(v==null||v==='')return NaN;cons
 const cell=v=>v instanceof Date?`${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`:v;
 const dlCap=(window.claude&&claude.use)?claude.use('downloads').catch(()=>null):Promise.resolve(null);
 let S={rows:[],cols:[],file:'',demo:false,sel:null,audited:{}};
+const KEEP=['conf','rf','ef','h_client','h_period','h_wpref','h_by','h_area','h_assert'];
+const store={get(k){try{return localStorage.getItem('ast.v1.'+k);}catch(e){return null;}},set(k,v){try{localStorage.setItem('ast.v1.'+k,v);}catch(e){}}};
+KEEP.forEach(k=>{const v=store.get(k);if(v!=null)$(k).value=v;$(k).addEventListener('input',()=>store.set(k,$(k).value));$(k).addEventListener('change',()=>store.set(k,$(k).value));});
+function factors(){if($('conf').value==='firm'){const rf=num($('rf').value),ef=num($('ef').value);return{custom:true,rf,ef,conf:(1-Math.exp(-rf))*100};}
+  const c=+$('conf').value;return{custom:false,rf:ulFactor(0,c),ef:EF[c],conf:c};}
+const showFirm=()=>{$('firm').hidden=$('conf').value!=='firm';};showFirm();
 
 function demoLedger(){const r=mulberry32(2026),cust=['Al Noor Trading','Gulf Star LLC','Crescent Foods','Blue Wave Retail','Desert Rose Bakery','Emirates Packaging','Falcon Logistics','Oasis Supermarket'];
   return Array.from({length:800},(_,i)=>{let amt=Math.round((50+r()**3*120000)*100)/100;if(i===76||i===411)amt=-Math.round((1000+r()*5000)*100)/100;
@@ -194,8 +446,8 @@ function summarise(){$('poperr').textContent='';try{const a=amounts(),tot=a.redu
 function split(){const a=amounts(),t=num($('thr').value),key=[],rest=[];S.rows.forEach((r,i)=>((t>0&&Math.abs(a[i])>=t)?key:rest).push({r,amt:a[i]}));return{key,rest,thr:t>0?t:null};}
 
 function plan(){const el=$('plan');try{const{rest}=split(),bv=rest.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0);
-  const p=musSize(bv,num($('tm').value),num($('em').value)||0,+$('conf').value);
-  el.innerHTML=`<strong>${p.n} selection points</strong> · interval ${fm(p.interval)}<br><span class="muted">Sampled value ${fm(bv)} (after key items) · factors ${p.rf.toFixed(2)} and ${p.ef.toFixed(2)}</span><div class="row" style="margin-top:8px"><button id="use">Use this size</button></div>`;
+  const f=factors(),p=f.custom?musSize(bv,num($('tm').value),num($('em').value)||0,null,f.rf,f.ef):musSize(bv,num($('tm').value),num($('em').value)||0,f.conf);
+  el.innerHTML=`<strong>${p.n} selection points</strong> · interval ${fm(p.interval)}<br><span class="muted">Sampled value ${fm(bv)} (after key items) · factors ${p.rf.toFixed(2)} and ${p.ef.toFixed(2)}${f.custom?` · confidence ${p.conf.toFixed(1)}%`:''}</span><div class="row" style="margin-top:8px"><button id="use">Use this size</button></div>`;
   $('use').onclick=()=>{$('n').value=p.n;$('m').checked=true;run();};}
   catch(e){el.innerHTML=`<span class="err">${esc(e.message)}</span>`;}}
 
@@ -237,49 +489,49 @@ async function save(name,buf){const d=await dlCap;
   if(d){try{await d.save({filename:name,data:buf});}catch(e){$('dlmsg').textContent=e.code==='declined'?'':'This view cannot save files; open the page in a browser.';}return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=name;document.body.append(a);a.click();a.remove();}
 
-function sheet(list,extra,withTests){const XL=XLSX.utils,head=[...Object.keys(extra(list[0]||{})),...S.cols,...(withTests?['Audited value','Misstatement','Tested by','Comments']:[])];
-  const aoa=[head,...list.map((x,i)=>[...Object.values(extra(x,i)),...S.cols.map(c=>x.r[c]),...(withTests?[x.aud??null,null,null,null]:[])])],ws=XL.aoa_to_sheet(aoa,{cellDates:true});
-  if(withTests){const B=XL.encode_col(head.indexOf('Book value')),A=XL.encode_col(head.indexOf('Audited value')),M=head.indexOf('Misstatement');
-    for(let r=2;r<=list.length+1;r++)ws[XL.encode_cell({r:r-1,c:M})]={t:'s',v:'',f:`IF(${A}${r}="","",${B}${r}-${A}${r})`};}
-  ws['!cols']=head.map(h=>({wch:Math.max(10,String(h).length+2)}));return ws;}
-
-$('dl').onclick=()=>{const s=S.sel;if(!s)return;if(typeof XLSX==='undefined'){$('dlmsg').textContent='The Excel library did not load. Check your connection and reload.';return;}
-  const mus=s.m==='mus',a=amounts(),p=[['Source file',S.file],['Amount column',$('amc').value],['Method',s.m],['Seed',s.seed],['Population items',S.rows.length],['Population value',a.reduce((x,y)=>x+y,0)],['Key item threshold',s.thr??'None'],['Key items (tested 100%)',s.key.length]];
-  if(mus)p.push(['Selection points',s.n],['Sampled book value',s.info.bookValue],['Sampling interval',s.info.interval],['Random start',s.info.start],['Items selected',s.sample.length],['Excluded (zero/negative)',s.excluded.length],['Confidence (%)',+$('conf').value],['Tolerable misstatement',num($('tm').value)]);
-  else p.push(['Items selected',s.sample.length]);
-  const now=new Date();p.push(['Prepared on',`${cell(now)} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`],['Tool','audit-sampling-toolkit (web)']);
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Parameter','Value'],...p]),'Parameters');
-  const smp=s.sample.map((x,i)=>({...x,aud:isNaN(num(S.audited[i]))?null:num(S.audited[i])}));
-  XLSX.utils.book_append_sheet(wb,sheet(smp,(x,i)=>mus?{'Sample no':i+1,'Book value':x.amt,'Hits':x.hits,'Selection point':x.point}:{'Sample no':i+1,'Book value':x.amt},true),'Sample');
-  if(s.key.length)XLSX.utils.book_append_sheet(wb,sheet(s.key,(x,i)=>({'Sample no':i+1,'Book value':x.amt}),true),'Key items');
-  if(s.excluded.length)XLSX.utils.book_append_sheet(wb,sheet(s.excluded,()=>({}),false),'Excluded');
-  save(`sample_workpaper_${s.m}_seed${s.seed}.xlsx`,XLSX.write(wb,{type:'array',bookType:'xlsx'}));};
+$('dl').onclick=()=>{const s=S.sel;$('dlmsg').textContent='';if(!s)return;
+  try{const mus=s.m==='mus',a=amounts(),idc=$('idc').value,f=factors(),tm=num($('tm').value),sum=l=>l.reduce((x,y)=>x+y.amt,0);
+    if(!(tm>0))throw Error('Enter the tolerable misstatement in step 2 first.');
+    if(mus&&f.custom&&!(f.rf>0&&f.ef>0))throw Error('Enter both firm factors in step 2.');
+    const aud=i=>{const v=num(S.audited[i]);return isNaN(v)?null:v;},v=id=>$(id).value.trim()||null;
+    const model={meta:{client:v('h_client'),period:v('h_period'),wpref:v('h_wpref'),area:v('h_area'),assertion:v('h_assert'),preparedBy:v('h_by'),preparedOn:v('h_by')?cell(new Date()):null},
+      method:s.m,source:S.file,idCol:idc,amountCol:$('amc').value,nPop:S.rows.length,popValue:a.reduce((x,y)=>x+y,0),
+      conf:f.conf/100,rf:f.rf,ef:f.ef,factorNote:f.custom?'Firm assurance factor entered by the auditor.':null,tm,em:num($('em').value)||0,
+      thr:s.thr,keyValue:sum(s.key),sampledValue:mus?s.info.bookValue:sum(s.rest),interval:s.info.interval,start:s.info.start,points:s.n,seed:s.seed,cols:S.cols,
+      sample:s.sample.map((x,i)=>({no:i+1,id:x.r[idc],book:x.amt,hits:x.hits,point:x.point,top:mus&&x.amt>=s.info.interval,audited:aud(i),row:x.r})),
+      key:s.key.map((x,i)=>({no:i+1,id:x.r[idc],book:x.amt,row:x.r})),excluded:s.excluded.map(x=>({row:x.r}))};
+    const ref=(model.meta.wpref||'sample').replace(/[^A-Za-z0-9 ._-]+/g,'-');
+    save(`${ref} audit sample ${s.m} seed ${s.seed}.xlsx`,XW.book(buildWorkpaper(model)));}
+  catch(e){$('dlmsg').textContent=e.message;}};
 
 $('tbl').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.audited[i]=e.target.value;const v=num(e.target.value),b=S.sel.sample[i].amt;$('d'+i).textContent=isNaN(v)?'':fm(b-v);});
 
 function showEval(r){$('evout').hidden=false;$('uml').textContent=fm(r.uml);
   const tm=r.tolerable,max=Math.max(r.uml,tm||0)*1.1||1;$('mfill').style.width=`${Math.min(100,r.uml/max*100)}%`;
   $('mtm').style.display=tm?'block':'none';if(tm)$('mtm').style.left=`${tm/max*100}%`;
-  $('mlab').textContent=tm?`Red line: tolerable misstatement ${fm(tm)} at ${r.conf}% confidence`:'';
+  $('mlab').textContent=tm?`Red line: tolerable misstatement ${fm(tm)} at ${+r.conf.toFixed(1)}% confidence`:'';
   $('verdict').className='verdict '+(r.accept?'ok':'no');
   $('verdict').textContent=r.accept==null?'':r.accept?'Accept: the upper limit is within tolerable misstatement.':'Do not accept: the upper limit exceeds tolerable misstatement. Consider more testing, an adjustment, or other procedures.';
-  const rows=[['Overstatement errors found',r.errors,false],['Projected overstatement',fm(r.projectedOver)],['Basic precision',fm(r.basicPrecision)],['Incremental allowance',fm(r.incremental)],['of which top stratum (actual)',fm(r.topOver)],['Upper misstatement limit',fm(r.uml)],['Projected understatement (evaluate separately)',fm(r.projectedUnder)]];
+  const rows=[['Overstatement errors found',r.errors,false],['Projected overstatement',fm(r.projectedOver)],['Basic precision',fm(r.basicPrecision)],['Incremental allowance',fm(r.incremental)],['of which top stratum (actual)',fm(r.topOver)],['Upper misstatement limit (sample)',fm(r.umlSample)],['Key items overstatement (actual)',fm(r.keyOver)],['Upper misstatement limit, incl. key items',fm(r.uml)],['Projected understatement (evaluate separately)',fm(r.projectedUnder)]];
   $('evtbl').innerHTML='<tbody>'+rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('')+'</tbody>';
   $('evsteps').innerHTML=(r.steps.length?`<caption style="text-align:left;font-weight:700;padding-bottom:6px">Errors ranked by tainting</caption><thead><tr><th>Rank</th><th class="num">Tainting</th><th class="num">Projected</th><th class="num">Factor step</th><th class="num">Adds</th></tr></thead><tbody>${r.steps.map(x=>`<tr><td>${x.rank}</td><td class="num">${(x.t*100).toFixed(1)}%</td><td class="num">${fm(x.pm)}</td><td class="num">${x.inc.toFixed(2)}</td><td class="num">${fm(x.c)}</td></tr>`).join('')}</tbody>`:'');
   $('evout').scrollIntoView({behavior:'smooth',block:'nearest'});}
 
-$('ev').onclick=async()=>{$('everr').textContent='';try{const f=$('wp').files[0];let items,J,conf,tol;
+$('ev').onclick=async()=>{$('everr').textContent='';try{const f=$('wp').files[0];let items,J,conf,tol,keyOver=0;
   if(f){if(typeof XLSX==='undefined')throw Error('The Excel library did not load.');const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
-    if(!wb.Sheets.Sample||!wb.Sheets.Parameters)throw Error('This file has no Sample and Parameters sheets. Upload the working paper this tool produced.');
-    const P=Object.fromEntries(XLSX.utils.sheet_to_json(wb.Sheets.Parameters).map(o=>[o.Parameter,o.Value]));
-    const rows=XLSX.utils.sheet_to_json(wb.Sheets.Sample,{defval:null}),miss=rows.filter(o=>isNaN(num(o['Audited value']))).length;
-    if(miss)throw Error(`${miss} item(s) have no audited value yet. Fill every yellow cell first.`);
-    items=rows.map(o=>({book:num(o['Book value']),audited:num(o['Audited value'])}));J=num(P['Sampling interval']);conf=num(P['Confidence (%)'])||+$('conf').value;tol=num(P['Tolerable misstatement'])||num($('tm').value);}
+    if(!wb.Sheets.Sample||!wb.Sheets.Cover)throw Error('This file has no Cover and Sample sheets. Upload the working paper this tool produced.');
+    const P={};XLSX.utils.sheet_to_json(wb.Sheets.Cover,{header:1,defval:null}).forEach(r=>{if(typeof r[0]==='string'&&!(r[0] in P)&&r[1]!=null&&r[1]!=='')P[r[0]]=r[1];});
+    const tested=n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{range:3,defval:null}).filter(o=>typeof o['Sample no']==='number');
+    const rows=tested('Sample'),miss=rows.filter(o=>isNaN(num(o['Audited value']))).length;
+    if(miss)throw Error(`${miss} sample item(s) have no audited value yet. Fill every yellow cell first.`);
+    if(!P['Sampling interval'])throw Error('This working paper is not an MUS sample. Its Evaluation sheet in Excel gives the result.');
+    items=rows.map(o=>({book:num(o['Book value']),audited:num(o['Audited value'])}));J=num(P['Sampling interval']);conf=num(P['Confidence level'])*100||factors().conf;tol=num(P['Tolerable misstatement']);
+    if(wb.Sheets['Key items'])keyOver=tested('Key items').reduce((t,o)=>{const d=num(o['Book value'])-num(o['Audited value']);return t+(d>0?d:0);},0);}
   else{const s=S.sel;if(!s||s.m!=='mus')throw Error('Evaluation is for MUS samples. Select an MUS sample first.');
     const miss=s.sample.filter((_,i)=>isNaN(num(S.audited[i]))).length;if(miss)throw Error(`Enter an audited value for every item (${miss} missing), or upload a completed working paper.`);
-    items=s.sample.map((x,i)=>({book:x.amt,audited:num(S.audited[i])}));J=s.info.interval;conf=+$('conf').value;tol=num($('tm').value);}
+    items=s.sample.map((x,i)=>({book:x.amt,audited:num(S.audited[i])}));J=s.info.interval;conf=factors().conf;tol=num($('tm').value);}
   if(!(J>0))throw Error('Sampling interval not found in the working paper.');
-  const r=evaluateMus(items,J,conf,isNaN(tol)?null:tol);r.conf=conf;showEval(r);}catch(e){$('everr').textContent=e.message;}};
+  const r=evaluateMus(items,J,conf,isNaN(tol)?null:tol,keyOver);r.conf=conf;showEval(r);}catch(e){$('everr').textContent=e.message;}};
 
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('poperr').textContent='';
   try{if(typeof XLSX==='undefined')throw Error('The Excel library did not load. Check your connection and reload.');
@@ -290,7 +542,7 @@ $('demo').onclick=()=>loadRows(demoLedger(),'sample ledger (invented)',true);
 $('reseed').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*999999);run();};
 $('go').onclick=run;
 ['idc','amc'].forEach(id=>$(id).onchange=()=>{summarise();run();});
-['tm','em','conf','thr'].forEach(id=>$(id).oninput=plan);$('thr').addEventListener('change',run);
+['tm','em','conf','thr','rf','ef'].forEach(id=>$(id).addEventListener('input',plan));$('conf').addEventListener('change',()=>{showFirm();plan();});$('thr').addEventListener('change',run);
 document.querySelectorAll('input[name=m]').forEach(r=>r.onchange=run);
 loadRows(demoLedger(),'sample ledger (invented)',true);
 }

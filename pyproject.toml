@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "audit-sampling-toolkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Plan, select and evaluate audit samples (MUS, random, systematic) with Excel working papers"
 readme = "README.md"
 license = { text = "MIT" }

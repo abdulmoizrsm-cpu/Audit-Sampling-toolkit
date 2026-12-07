@@ -51,14 +51,39 @@ def upper_limit_factor(errors: int, confidence: float) -> float:
     return (lo + hi) / 2
 
 
+def confidence_from_factor(reliability_factor: float) -> float:
+    """Confidence level (%) implied by a zero-error assurance factor: 1 - e^(-factor)."""
+    return (1 - math.exp(-reliability_factor)) * 100
+
+
 def mus_sample_size(book_value: float, tolerable: float, expected: float = 0.0,
-                    confidence: int = 95) -> dict:
+                    confidence: float = 95, reliability_factor: float = None,
+                    expansion_factor: float = None) -> dict:
     """Plan a monetary unit sample.
 
-    Returns a dict with sample size, sampling interval and the factors used.
+    Use `confidence` (80, 85, 90, 95 or 99) with the default factors, or pass
+    your firm's own `reliability_factor` (assurance factor) and
+    `expansion_factor`. With a firm factor the confidence level becomes
+    1 - e^(-factor), which the evaluation then uses.
     """
-    if confidence not in EXPANSION_FACTORS:
-        raise ValueError(f"confidence must be one of {SUPPORTED_CONFIDENCE}")
+    if reliability_factor is not None:
+        if reliability_factor <= 0:
+            raise ValueError("assurance factor must be positive")
+        rf = float(reliability_factor)
+        confidence = confidence_from_factor(rf)
+    else:
+        if confidence not in EXPANSION_FACTORS:
+            raise ValueError(f"confidence must be one of {SUPPORTED_CONFIDENCE}, "
+                             "or pass your firm's reliability_factor")
+        rf = upper_limit_factor(0, confidence)
+    if expansion_factor is not None:
+        ef = float(expansion_factor)
+    elif confidence in EXPANSION_FACTORS:
+        ef = EXPANSION_FACTORS[confidence]
+    elif expected:
+        raise ValueError("pass expansion_factor when using a firm assurance factor with expected misstatement")
+    else:
+        ef = 1.0
     if book_value <= 0:
         raise ValueError("book value must be positive")
     if tolerable <= 0:
@@ -66,8 +91,6 @@ def mus_sample_size(book_value: float, tolerable: float, expected: float = 0.0,
     if expected < 0:
         raise ValueError("expected misstatement cannot be negative")
 
-    rf = upper_limit_factor(0, confidence)
-    ef = EXPANSION_FACTORS[confidence]
     headroom = tolerable - expected * ef
     if headroom <= 0:
         raise ValueError(

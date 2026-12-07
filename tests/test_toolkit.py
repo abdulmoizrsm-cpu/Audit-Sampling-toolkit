@@ -118,20 +118,64 @@ def test_evaluation_with_errors():
     assert r["conclusion"].startswith("Do not accept")
 
 
+# --- firm factors --------------------------------------------------------------
+
+def test_firm_assurance_factor():
+    r = mus_sample_size(1_000_000, 100_000, 0, reliability_factor=2.0)
+    assert r["sample_size"] == 20
+    assert r["confidence"] == pytest.approx((1 - math.exp(-2.0)) * 100)
+    with pytest.raises(ValueError):
+        mus_sample_size(1_000_000, 100_000, 10_000, reliability_factor=2.0)  # needs an expansion factor
+    r = mus_sample_size(1_000_000, 100_000, 10_000, reliability_factor=2.0, expansion_factor=1.4)
+    assert r["sample_size"] == math.ceil(2_000_000 / 86_000)
+
+
+def test_key_items_added_to_limit():
+    base = evaluate_mus([("a", 1000, 1000)], 10_000, 95)
+    with_key = evaluate_mus([("a", 1000, 1000)], 10_000, 95, key_item_overstatement=5_000)
+    assert with_key["upper_misstatement_limit"] == pytest.approx(base["upper_misstatement_limit"] + 5_000)
+
+
 # --- end to end through the CLI ---------------------------------------------
+
+def _fill_audited(path, sheet, factor=1.0):
+    from openpyxl import load_workbook
+    wb = load_workbook(path)
+    ws = wb[sheet]
+    headers = [c.value for c in ws[4]]
+    b, a = headers.index("Book value") + 1, headers.index("Audited value") + 1
+    for r in range(5, ws.max_row + 1):
+        if isinstance(ws.cell(r, 1).value, int):
+            ws.cell(r, a).value = ws.cell(r, b).value * factor
+    wb.save(path)
+
 
 def test_cli_round_trip(tmp_path, capsys):
     src = tmp_path / "ledger.xlsx"
     ledger().to_excel(src, index=False)
     out = tmp_path / "wp.xlsx"
-    main(["select", str(src), "--amount", "Amount", "--method", "mus", "--size", "30",
+    main(["select", str(src), "--amount", "Amount", "--id", "Invoice", "--method", "mus", "--size", "30",
           "--seed", "9", "--confidence", "95", "--tolerable", "10000000",
-          "--threshold", "80000", "--out", str(out)])
-    wp = pd.read_excel(out, sheet_name="Sample")
-    wp["Audited value"] = wp["Book value"]
-    params = pd.read_excel(out, sheet_name="Parameters")
-    with pd.ExcelWriter(out, engine="openpyxl") as xw:
-        params.to_excel(xw, sheet_name="Parameters", index=False)
-        wp.to_excel(xw, sheet_name="Sample", index=False)
+          "--threshold", "80000", "--client", "Test & Co", "--wpref", "C-1", "--out", str(out)])
+    from openpyxl import load_workbook
+    wb = load_workbook(out)
+    assert wb.sheetnames[:4] == ["Cover", "Sample", "Key items", "Evaluation"]
+    assert wb["Sample"]["A4"].value == "Sample no"
+    assert wb["Evaluation"]["B13"].value.startswith("=GAMMAINV")
+    _fill_audited(out, "Sample")
+    _fill_audited(out, "Key items", 0.9)
     main(["evaluate", str(out)])
-    assert "Accept:" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "Accept:" in text and "Key items overstatement" in text
+
+
+def test_cli_random_workpaper(tmp_path):
+    src = tmp_path / "ledger.csv"
+    ledger(200).to_csv(src, index=False)
+    out = tmp_path / "wp.xlsx"
+    main(["select", str(src), "--amount", "Amount", "--method", "random", "--size", "25",
+          "--seed", "1", "--tolerable", "50000", "--out", str(out)])
+    from openpyxl import load_workbook
+    wb = load_workbook(out)
+    assert "Key items" not in wb.sheetnames
+    assert wb["Evaluation"]["A14"].value == "Projected misstatement (ratio method)"
