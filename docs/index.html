@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit Sampling Toolkit</title>
+<meta name="claude:search" content="A browser tool for auditors that plans a monetary unit sample size, selects a reproducible sample from an Excel or CSV ledger using MUS, random or systematic selection, and evaluates the results against tolerable misstatement. It shows the selection along a value strip, a sample table with audited-value entry, and downloads an Excel working paper. Also known as audit sampling calculator, MUS tool, PPS sampling.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm working tool for auditors; precise, no decoration.
+   IDEA: an audit working paper: parameters, selection, tick marks, conclusion.
+   PICTURE: the population as one value strip with the sampling ticks laid on it.
+   COLOUR and TYPE: white and ink, slate support, warm yellow slab behind the key figure only; Manrope.
+   LAYOUT: controls column left, live result right; evaluation band below; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ecf1);--muted:light-dark(#5b6675,#9aa5b4);--line:light-dark(#e3e7ec,#273141);--soft:light-dark(#f4f6f8,#171d24);--y:#ffd84a;--bad:light-dark(#b3261e,#ff8a80);--good:light-dark(#1d6b3a,#7fd69c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;text-wrap:balance;margin:0}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.muted{color:var(--muted)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select{font:inherit;font-size:16px;color:var(--ink)}
+input,select{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:700}
+button.pri{background:var(--ink);color:var(--bg)}:focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:700;font-size:14px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);padding-bottom:20px}
+.top h1{font-size:clamp(32px,4.4vw,46px);font-weight:700}
+.top p{max-width:68ch;margin:10px 0 0;font-size:17px}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>Audit sampling toolkit</h1>
+  <p class="muted">Plan a monetary unit sample, select it reproducibly from your ledger, and evaluate what you found. Everything runs in this page; your file is not uploaded anywhere.</p>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.step{border-top:1px solid var(--line);padding:18px 0 20px}.step:first-child{border-top:0;padding-top:0}
+.step h2{font-size:18px;margin-bottom:12px}.step h2 span{color:var(--muted);font-weight:500;margin-right:6px}
+label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1 1 120px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg label{flex:1;margin:0;text-align:center;padding:10px 4px;cursor:pointer;color:var(--ink);font-weight:700;font-size:15px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label:has(input:checked){background:var(--ink);color:var(--bg)}.seg label:has(input:focus-visible){outline:3px solid #2f6fdb;outline-offset:-3px}
+.note{font-size:14px;margin:8px 0 0}.err{color:var(--bad);font-size:14px;margin:8px 0 0;min-height:0}
+.plan{margin-top:12px;padding:12px;background:var(--soft);border-radius:8px;font-size:15px}
+.kf{background:var(--y);color:#101418;border-radius:10px;padding:18px 20px;display:flex;gap:6px 28px;flex-wrap:wrap;align-items:baseline}
+.kf b{font-size:clamp(34px,5vw,52px);line-height:1}.kf .sub{font-size:15px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 20px;margin:16px 0 4px}
+.facts div{font-size:14px;color:var(--muted)}.facts strong{display:block;color:var(--ink);font-size:18px;font-variant-numeric:tabular-nums}
+.fig{position:relative;height:120px;margin:10px 0 6px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+td input{min-height:36px;padding:4px 8px;width:9.5em;text-align:right}
+.tag{font-size:12px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--soft)}
+</style>
+<main class="band"><div class="wrap main">
+  <section aria-label="Settings">
+    <div class="step">
+      <h2><span>1</span>Population</h2>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" aria-label="Upload ledger (Excel or CSV)">
+      <div class="row" style="margin-top:8px"><button id="demo">Use sample ledger</button></div>
+      <div class="row"><div><label for="idc">Item ID column</label><select id="idc"></select></div>
+      <div><label for="amc">Amount column</label><select id="amc"></select></div></div>
+      <p class="note muted" id="popsum"></p><p class="err" id="poperr"></p>
+    </div>
+    <div class="step">
+      <h2><span>2</span>Plan the size (MUS)</h2>
+      <div class="row"><div><label for="conf">Confidence</label><select id="conf"><option>80</option><option>85</option><option>90</option><option selected>95</option><option>99</option></select></div>
+      <div><label for="tm">Tolerable misstatement</label><input id="tm" inputmode="decimal" value="1,200,000"></div></div>
+      <label for="em">Expected misstatement</label><input id="em" inputmode="decimal" value="100,000">
+      <div class="plan" id="plan"></div>
+    </div>
+    <div class="step">
+      <h2><span>3</span>Select</h2>
+      <div class="seg" role="radiogroup" aria-label="Method">
+        <label><input type="radio" name="m" id="m" value="mus" checked>MUS</label>
+        <label><input type="radio" name="m" value="random">Random</label>
+        <label><input type="radio" name="m" value="systematic">Systematic</label></div>
+      <div class="row"><div><label for="n">Sample size</label><input id="n" inputmode="numeric" value="60"></div>
+      <div><label for="seed">Seed</label><input id="seed" inputmode="numeric" value="2026"></div></div>
+      <label for="thr">Key items: test 100% at or above</label><input id="thr" inputmode="decimal" value="100,000" placeholder="leave blank for none">
+      <div class="row" style="margin-top:12px"><button class="pri" id="go">Select sample</button><button id="reseed">New seed</button></div>
+      <p class="note muted">Same file, settings and seed always give the same sample, here and in the Python package.</p>
+    </div>
+  </section>
+
+  <section aria-label="Result" id="result">
+    <div class="kf"><b id="kn">–</b><span class="sub" id="ksub">Load a ledger to begin.</span></div>
+    <p class="note muted" id="demotag"></p>
+    <div class="facts" id="facts"></div>
+    <div class="fig"><svg id="strip" role="img" aria-label="Population value strip with selection points"></svg></div>
+    <div class="bar"><button class="pri" id="dl">Download working paper (.xlsx)</button><span class="err" id="dlmsg"></span></div>
+    <div class="scroll"><table id="tbl"></table></div>
+    <p class="note muted" id="tblnote"></p>
+  </section>
+</div></main>
+
+<style>
+.eval{background:var(--soft)}.eval h2{font-size:clamp(26px,3vw,34px)}
+.eg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(20px,3vw,44px);margin-top:18px}
+@media(max-width:900px){.eg{grid-template-columns:minmax(0,1fr)}}
+.meter{height:14px;border-radius:7px;background:var(--line);position:relative;margin:14px 0 6px}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--ink)}.meter s{position:absolute;top:-6px;bottom:-6px;width:3px;background:var(--bad);text-decoration:none}
+.verdict{font-weight:700;font-size:18px;margin:12px 0}.ok{color:var(--good)}.no{color:var(--bad)}
+</style>
+<section class="band eval" id="evalsec"><div class="wrap">
+  <h2>Evaluate the results (MUS)</h2>
+  <p class="muted" style="max-width:70ch">Enter audited values in the table above, or upload the working paper after filling its yellow column. The upper misstatement limit is compared with tolerable misstatement at the confidence you chose.</p>
+  <div class="row" style="max-width:640px"><div><label for="wp">Completed working paper</label><input type="file" id="wp" accept=".xlsx"></div><button class="pri" id="ev" style="flex:0 0 auto">Evaluate</button></div>
+  <p class="err" id="everr"></p>
+  <div class="eg" id="evout" hidden>
+    <div><div class="kf"><b id="uml">–</b><span class="sub">upper misstatement limit</span></div>
+      <div class="meter" aria-hidden="true"><i id="mfill"></i><s id="mtm"></s></div>
+      <p class="note muted" id="mlab"></p><p class="verdict" id="verdict"></p></div>
+    <div><div class="scroll"><table id="evtbl"></table></div><div class="scroll" style="margin-top:18px"><table id="evsteps"></table></div></div>
+  </div>
+</div></section>
+
+<style>.foot{font-size:14px}.foot p{max-width:80ch}</style>
+<footer class="band foot muted"><div class="wrap">
+  <p><strong>Method.</strong> Sample size = book value × reliability factor ÷ (tolerable − expected × expansion factor). Reliability factors are Poisson upper limits (about 3.00 at 95% with no errors); expansion factors 1.30–1.90 follow the AICPA Audit Sampling guide. MUS selects every interval-th currency unit from a random start; items at or above the interval are always selected. Evaluation adds basic precision, projected misstatements with incremental allowances ranked by tainting, and top-stratum misstatements.</p>
+  <p>A planning and documentation aid. Apply your firm's sampling methodology and professional judgement. Open source, MIT licence.</p>
+</div></footer>
+
+<script id="core">
+const EF={80:1.30,85:1.40,90:1.50,95:1.60,99:1.90};
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function poissonCdf(k,l){let term=Math.exp(-l),tot=term;for(let i=1;i<=k;i++){term*=l/i;tot+=term;}return tot;}
+function ulFactor(k,conf){const target=1-conf/100;let lo=0,hi=k+60;for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(poissonCdf(k,mid)>target)lo=mid;else hi=mid;}return(lo+hi)/2;}
+function musSize(bv,tm,em,conf){
+  if(!(conf in EF))throw Error('Choose a confidence level of 80, 85, 90, 95 or 99.');
+  if(!(bv>0))throw Error('Book value must be positive.');if(!(tm>0))throw Error('Enter a tolerable misstatement above zero.');if(em<0)throw Error('Expected misstatement cannot be negative.');
+  const rf=ulFactor(0,conf),ef=EF[conf],head=tm-em*ef;
+  if(head<=0)throw Error('Expected misstatement is too high for this tolerable misstatement: sampling cannot give the assurance. Consider 100% testing.');
+  const n=Math.ceil(bv*rf/head);return{n,interval:bv/n,rf,ef};}
+function randomPositions(N,n,seed){if(n>N)throw Error(`Sample size ${n} is larger than the population (${N}).`);const r=mulberry32(seed),idx=[...Array(N).keys()];
+  for(let i=0;i<n;i++){const j=i+Math.floor(r()*(N-i));[idx[i],idx[j]]=[idx[j],idx[i]];}return idx.slice(0,n).sort((a,b)=>a-b);}
+function systematicPositions(N,n,seed){if(n>N)throw Error(`Sample size ${n} is larger than the population (${N}).`);const r=mulberry32(seed),k=N/n,s=r()*k;
+  return Array.from({length:n},(_,i)=>Math.min(Math.floor(s+i*k),N-1));}
+function musSelect(values,n,seed){
+  if(!values.length)throw Error('No positive amounts to sample.');if(n<1)throw Error('Sample size must be at least 1.');
+  const bv=values.reduce((a,b)=>a+b,0),J=bv/n,start=mulberry32(seed)()*J,positions=[],hits=[],points=[],starts=[];
+  let cum=0,ip=0,p=start;
+  values.forEach((amt,pos)=>{const lo=cum;cum+=amt;let h=0,first=null;
+    while(ip<n&&p<cum){if(first===null)first=p;h++;ip++;p=start+ip*J;}
+    if(h){positions.push(pos);hits.push(h);points.push(first);starts.push(lo);}});
+  return{bookValue:bv,interval:J,start,positions,hits,points,starts};}
+function evaluateMus(items,J,conf,tol){
+  let topOver=0,topUnder=0;const taints=[],under=[];
+  for(const it of items){const d=it.book-it.audited;
+    if(it.book>=J){if(d>0)topOver+=d;else if(d<0)topUnder-=d;}
+    else{const t=it.book?d/it.book:0;if(d>0)taints.push(t);else if(d<0)under.push(-t*J);}}
+  taints.sort((a,b)=>b-a);const ul0=ulFactor(0,conf),bp=ul0*J;let prev=ul0,tot=0;const steps=[];
+  taints.forEach((t,i)=>{const ul=ulFactor(i+1,conf),pm=t*J,c=pm*(ul-prev);steps.push({rank:i+1,t,pm,ul,inc:ul-prev,c});tot+=c;prev=ul;});
+  const pmSum=taints.reduce((a,t)=>a+t*J,0),uml=bp+tot+topOver;
+  return{errors:taints.length,basicPrecision:bp,projectedOver:pmSum+topOver,incremental:tot-pmSum,topOver,uml,projectedUnder:under.reduce((a,b)=>a+b,0)+topUnder,steps,tolerable:tol,accept:tol==null?null:uml<=tol};}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fm=x=>Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=v=>{if(typeof v==='number')return v;if(v==null||v==='')return NaN;const s=String(v).replace(/,/g,'').trim();return s===''?NaN:Number(s);};
+const cell=v=>v instanceof Date?`${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`:v;
+const dlCap=(window.claude&&claude.use)?claude.use('downloads').catch(()=>null):Promise.resolve(null);
+let S={rows:[],cols:[],file:'',demo:false,sel:null,audited:{}};
+
+function demoLedger(){const r=mulberry32(2026),cust=['Al Noor Trading','Gulf Star LLC','Crescent Foods','Blue Wave Retail','Desert Rose Bakery','Emirates Packaging','Falcon Logistics','Oasis Supermarket'];
+  return Array.from({length:800},(_,i)=>{let amt=Math.round((50+r()**3*120000)*100)/100;if(i===76||i===411)amt=-Math.round((1000+r()*5000)*100)/100;
+    const d=new Date(2026,0,1+Math.floor(r()*364));return{'Invoice No':'INV-'+String(i+1).padStart(5,'0'),'Date':cell(d),'Customer':cust[Math.floor(r()*cust.length)],'Amount':amt};});}
+
+function loadRows(rows,name,demo){
+  S.rows=rows;S.cols=rows.length?Object.keys(rows[0]):[];S.file=name;S.demo=demo;S.sel=null;S.audited={};
+  const opts=S.cols.map(c=>`<option>${esc(c)}</option>`).join('');$('idc').innerHTML=opts;$('amc').innerHTML=opts;
+  const am=S.cols.find(c=>/amount|value|balance|total|debit/i.test(c)&&rows.every(r=>!isNaN(num(r[c]))))||S.cols.find(c=>rows.every(r=>!isNaN(num(r[c]))));
+  if(am)$('amc').value=am;const idg=S.cols.find(c=>/id|no|number|ref|invoice|voucher/i.test(c)&&c!==am);if(idg)$('idc').value=idg;
+  $('demotag').textContent=demo?'Sample data: an invented sales ledger of 800 invoices, so you can try the tool. Upload your own to replace it.':'';
+  summarise();run();}
+
+function amounts(){const c=$('amc').value,bad=S.rows.filter(r=>isNaN(num(r[c]))).length;if(bad)throw Error(`${bad} row(s) in "${c}" are not numbers. Clean them first.`);return S.rows.map(r=>num(r[c]));}
+
+function summarise(){$('poperr').textContent='';try{const a=amounts(),tot=a.reduce((x,y)=>x+y,0),pos=a.filter(x=>x>0);
+  $('popsum').textContent=`${a.length.toLocaleString()} items · total ${fm(tot)} · ${a.length-pos.length} zero or negative`;plan();}
+  catch(e){$('popsum').textContent='';$('poperr').textContent=e.message;}}
+
+function split(){const a=amounts(),t=num($('thr').value),key=[],rest=[];S.rows.forEach((r,i)=>((t>0&&Math.abs(a[i])>=t)?key:rest).push({r,amt:a[i]}));return{key,rest,thr:t>0?t:null};}
+
+function plan(){const el=$('plan');try{const{rest}=split(),bv=rest.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0);
+  const p=musSize(bv,num($('tm').value),num($('em').value)||0,+$('conf').value);
+  el.innerHTML=`<strong>${p.n} selection points</strong> · interval ${fm(p.interval)}<br><span class="muted">Sampled value ${fm(bv)} (after key items) · factors ${p.rf.toFixed(2)} and ${p.ef.toFixed(2)}</span><div class="row" style="margin-top:8px"><button id="use">Use this size</button></div>`;
+  $('use').onclick=()=>{$('n').value=p.n;$('m').checked=true;run();};}
+  catch(e){el.innerHTML=`<span class="err">${esc(e.message)}</span>`;}}
+
+function run(){$('dlmsg').textContent='';
+  try{if(!S.rows.length)return;const m=document.querySelector('input[name=m]:checked').value,n=Math.floor(num($('n').value)),seed=Math.floor(num($('seed').value));
+    if(!(n>0))throw Error('Enter a sample size above zero.');if(isNaN(seed))throw Error('Enter a whole-number seed.');
+    const{key,rest,thr}=split();let sample,excluded=[],info={};
+    if(m==='mus'){const pos=rest.filter(x=>x.amt>0);excluded=rest.filter(x=>!(x.amt>0));const r=musSelect(pos.map(x=>x.amt),n,seed);
+      sample=r.positions.map((p,i)=>({...pos[p],hits:r.hits[i],point:r.points[i],cs:r.starts[i]}));info=r;}
+    else{const ps=(m==='random'?randomPositions:systematicPositions)(rest.length,n,seed);sample=ps.map(p=>({...rest[p],ix:p}));info={N:rest.length};}
+    S.sel={m,n,seed,thr,key,rest,sample,excluded,info};S.audited={};render();}
+  catch(e){S.sel=null;$('kn').textContent='–';$('ksub').textContent=e.message;$('facts').innerHTML='';$('tbl').innerHTML='';$('strip').innerHTML='';}}
+
+function render(){const s=S.sel,mus=s.m==='mus';
+  $('kn').textContent=`${s.sample.length} items`;
+  $('ksub').textContent=`selected by ${mus?'monetary unit sampling':s.m+' selection'}${s.key.length?`, plus ${s.key.length} key items tested 100%`:''}`;
+  const f=mus?[['Sampling interval',fm(s.info.interval)],['Random start',fm(s.info.start)],['Sampled value',fm(s.info.bookValue)],['Excluded (zero / negative)',s.excluded.length],['Seed',s.seed]]
+    :[['Population sampled',s.rest.length.toLocaleString()],['Key items',s.key.length],['Seed',s.seed]];
+  $('facts').innerHTML=f.map(([k,v])=>`<div>${esc(k)}<strong>${esc(v)}</strong></div>`).join('');
+  const idc=$('idc').value;
+  $('tbl').innerHTML=`<thead><tr><th>No.</th><th>${esc(idc)}</th><th class="num">Book value</th>${mus?'<th class="num">Hits</th>':''}<th class="num">Audited value</th><th class="num">Misstatement</th></tr></thead><tbody>`+
+    s.sample.slice(0,500).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(cell(x.r[idc]))}${mus&&x.amt>=s.info.interval?' <span class="tag">top stratum</span>':''}</td><td class="num">${fm(x.amt)}</td>${mus?`<td class="num">${x.hits}</td>`:''}<td class="num"><input data-i="${i}" inputmode="decimal" aria-label="Audited value for item ${i+1}"></td><td class="num" id="d${i}"></td></tr>`).join('')+'</tbody>';
+  $('tblnote').textContent=s.sample.length>500?`Showing the first 500 of ${s.sample.length}; the working paper has them all.`:'';
+  draw();}
+
+function draw(){const svg=$('strip'),s=S.sel;if(!s){svg.innerHTML='';return;}const W=svg.clientWidth||600,H=svg.clientHeight||120,L=6,R=W-6,mus=s.m==='mus';
+  const tot=mus?s.info.bookValue:s.rest.length,x=v=>L+(R-L)*v/tot;let g=`<rect x="${L}" y="44" width="${R-L}" height="28" rx="4" fill="var(--soft)" stroke="var(--line)"/>`;
+  if(mus){s.sample.filter(e=>e.amt>=s.info.interval).forEach(e=>{g+=`<rect x="${x(e.cs)}" y="44" width="${Math.max(2,x(e.cs+e.amt)-x(e.cs))}" height="28" fill="var(--y)"/>`;});
+    const pts=Array.from({length:s.n},(_,i)=>s.info.start+i*s.info.interval);g+=pts.map(p=>`<line x1="${x(p)}" x2="${x(p)}" y1="38" y2="78" stroke="var(--ink)" stroke-width="1.5"/>`).join('');
+    if(W>=520){const a=x(0),b=x(s.info.interval);g+=`<path d="M${a} 28v-6H${b}v6" fill="none" stroke="var(--muted)"/><text x="${b+6}" y="26" font-size="13" fill="var(--muted)">one interval = ${fm(s.info.interval)}</text>`;}
+    g+=`<text x="${L}" y="98" font-size="13" fill="var(--muted)">0</text><text x="${R}" y="98" font-size="13" fill="var(--muted)" text-anchor="end">${fm(tot)}</text>`;}
+  else{g+=s.sample.map(e=>`<line x1="${x(e.ix+0.5)}" x2="${x(e.ix+0.5)}" y1="38" y2="78" stroke="var(--ink)" stroke-width="1.5"/>`).join('');
+    g+=`<text x="${L}" y="98" font-size="13" fill="var(--muted)">item 1</text><text x="${R}" y="98" font-size="13" fill="var(--muted)" text-anchor="end">item ${tot}</text>`;}
+  if(W>=520)g+=`<text x="${L}" y="116" font-size="13" fill="var(--muted)">${mus?'Each tick is a selected currency unit; yellow items are at or above the interval.':'Each tick is a selected item, in ledger order.'}</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;}
+const ro=new ResizeObserver(draw);ro.observe($('strip'));
+
+async function save(name,buf){const d=await dlCap;
+  if(d){try{await d.save({filename:name,data:buf});}catch(e){$('dlmsg').textContent=e.code==='declined'?'':'This view cannot save files; open the page in a browser.';}return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=name;document.body.append(a);a.click();a.remove();}
+
+function sheet(list,extra,withTests){const XL=XLSX.utils,head=[...Object.keys(extra(list[0]||{})),...S.cols,...(withTests?['Audited value','Misstatement','Tested by','Comments']:[])];
+  const aoa=[head,...list.map((x,i)=>[...Object.values(extra(x,i)),...S.cols.map(c=>x.r[c]),...(withTests?[x.aud??null,null,null,null]:[])])],ws=XL.aoa_to_sheet(aoa,{cellDates:true});
+  if(withTests){const B=XL.encode_col(head.indexOf('Book value')),A=XL.encode_col(head.indexOf('Audited value')),M=head.indexOf('Misstatement');
+    for(let r=2;r<=list.length+1;r++)ws[XL.encode_cell({r:r-1,c:M})]={t:'s',v:'',f:`IF(${A}${r}="","",${B}${r}-${A}${r})`};}
+  ws['!cols']=head.map(h=>({wch:Math.max(10,String(h).length+2)}));return ws;}
+
+$('dl').onclick=()=>{const s=S.sel;if(!s)return;if(typeof XLSX==='undefined'){$('dlmsg').textContent='The Excel library did not load. Check your connection and reload.';return;}
+  const mus=s.m==='mus',a=amounts(),p=[['Source file',S.file],['Amount column',$('amc').value],['Method',s.m],['Seed',s.seed],['Population items',S.rows.length],['Population value',a.reduce((x,y)=>x+y,0)],['Key item threshold',s.thr??'None'],['Key items (tested 100%)',s.key.length]];
+  if(mus)p.push(['Selection points',s.n],['Sampled book value',s.info.bookValue],['Sampling interval',s.info.interval],['Random start',s.info.start],['Items selected',s.sample.length],['Excluded (zero/negative)',s.excluded.length],['Confidence (%)',+$('conf').value],['Tolerable misstatement',num($('tm').value)]);
+  else p.push(['Items selected',s.sample.length]);
+  const now=new Date();p.push(['Prepared on',`${cell(now)} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`],['Tool','audit-sampling-toolkit (web)']);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Parameter','Value'],...p]),'Parameters');
+  const smp=s.sample.map((x,i)=>({...x,aud:isNaN(num(S.audited[i]))?null:num(S.audited[i])}));
+  XLSX.utils.book_append_sheet(wb,sheet(smp,(x,i)=>mus?{'Sample no':i+1,'Book value':x.amt,'Hits':x.hits,'Selection point':x.point}:{'Sample no':i+1,'Book value':x.amt},true),'Sample');
+  if(s.key.length)XLSX.utils.book_append_sheet(wb,sheet(s.key,(x,i)=>({'Sample no':i+1,'Book value':x.amt}),true),'Key items');
+  if(s.excluded.length)XLSX.utils.book_append_sheet(wb,sheet(s.excluded,()=>({}),false),'Excluded');
+  save(`sample_workpaper_${s.m}_seed${s.seed}.xlsx`,XLSX.write(wb,{type:'array',bookType:'xlsx'}));};
+
+$('tbl').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.audited[i]=e.target.value;const v=num(e.target.value),b=S.sel.sample[i].amt;$('d'+i).textContent=isNaN(v)?'':fm(b-v);});
+
+function showEval(r){$('evout').hidden=false;$('uml').textContent=fm(r.uml);
+  const tm=r.tolerable,max=Math.max(r.uml,tm||0)*1.1||1;$('mfill').style.width=`${Math.min(100,r.uml/max*100)}%`;
+  $('mtm').style.display=tm?'block':'none';if(tm)$('mtm').style.left=`${tm/max*100}%`;
+  $('mlab').textContent=tm?`Red line: tolerable misstatement ${fm(tm)} at ${r.conf}% confidence`:'';
+  $('verdict').className='verdict '+(r.accept?'ok':'no');
+  $('verdict').textContent=r.accept==null?'':r.accept?'Accept: the upper limit is within tolerable misstatement.':'Do not accept: the upper limit exceeds tolerable misstatement. Consider more testing, an adjustment, or other procedures.';
+  const rows=[['Overstatement errors found',r.errors,false],['Projected overstatement',fm(r.projectedOver)],['Basic precision',fm(r.basicPrecision)],['Incremental allowance',fm(r.incremental)],['of which top stratum (actual)',fm(r.topOver)],['Upper misstatement limit',fm(r.uml)],['Projected understatement (evaluate separately)',fm(r.projectedUnder)]];
+  $('evtbl').innerHTML='<tbody>'+rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('')+'</tbody>';
+  $('evsteps').innerHTML=(r.steps.length?`<caption style="text-align:left;font-weight:700;padding-bottom:6px">Errors ranked by tainting</caption><thead><tr><th>Rank</th><th class="num">Tainting</th><th class="num">Projected</th><th class="num">Factor step</th><th class="num">Adds</th></tr></thead><tbody>${r.steps.map(x=>`<tr><td>${x.rank}</td><td class="num">${(x.t*100).toFixed(1)}%</td><td class="num">${fm(x.pm)}</td><td class="num">${x.inc.toFixed(2)}</td><td class="num">${fm(x.c)}</td></tr>`).join('')}</tbody>`:'');
+  $('evout').scrollIntoView({behavior:'smooth',block:'nearest'});}
+
+$('ev').onclick=async()=>{$('everr').textContent='';try{const f=$('wp').files[0];let items,J,conf,tol;
+  if(f){if(typeof XLSX==='undefined')throw Error('The Excel library did not load.');const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    if(!wb.Sheets.Sample||!wb.Sheets.Parameters)throw Error('This file has no Sample and Parameters sheets. Upload the working paper this tool produced.');
+    const P=Object.fromEntries(XLSX.utils.sheet_to_json(wb.Sheets.Parameters).map(o=>[o.Parameter,o.Value]));
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets.Sample,{defval:null}),miss=rows.filter(o=>isNaN(num(o['Audited value']))).length;
+    if(miss)throw Error(`${miss} item(s) have no audited value yet. Fill every yellow cell first.`);
+    items=rows.map(o=>({book:num(o['Book value']),audited:num(o['Audited value'])}));J=num(P['Sampling interval']);conf=num(P['Confidence (%)'])||+$('conf').value;tol=num(P['Tolerable misstatement'])||num($('tm').value);}
+  else{const s=S.sel;if(!s||s.m!=='mus')throw Error('Evaluation is for MUS samples. Select an MUS sample first.');
+    const miss=s.sample.filter((_,i)=>isNaN(num(S.audited[i]))).length;if(miss)throw Error(`Enter an audited value for every item (${miss} missing), or upload a completed working paper.`);
+    items=s.sample.map((x,i)=>({book:x.amt,audited:num(S.audited[i])}));J=s.info.interval;conf=+$('conf').value;tol=num($('tm').value);}
+  if(!(J>0))throw Error('Sampling interval not found in the working paper.');
+  const r=evaluateMus(items,J,conf,isNaN(tol)?null:tol);r.conf=conf;showEval(r);}catch(e){$('everr').textContent=e.message;}};
+
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('poperr').textContent='';
+  try{if(typeof XLSX==='undefined')throw Error('The Excel library did not load. Check your connection and reload.');
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:null});
+    if(!rows.length)throw Error('The first sheet has no rows under a header row.');loadRows(rows.map(o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,cell(v)]))),f.name,false);}
+  catch(err){$('poperr').textContent=err.message;}};
+$('demo').onclick=()=>loadRows(demoLedger(),'sample ledger (invented)',true);
+$('reseed').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*999999);run();};
+$('go').onclick=run;
+['idc','amc'].forEach(id=>$(id).onchange=()=>{summarise();run();});
+['tm','em','conf','thr'].forEach(id=>$(id).oninput=plan);$('thr').addEventListener('change',run);
+document.querySelectorAll('input[name=m]').forEach(r=>r.onchange=run);
+loadRows(demoLedger(),'sample ledger (invented)',true);
+}
+</script>
+</body>
+</html>
